@@ -1,7 +1,9 @@
+delete process.env.MONGODB_URI;
+process.env.NODE_ENV = "test";
 process.env.DB_FILE = "store.json.test" + Date.now();
 process.env.ADMIN_PASSWORD = "test_password";
 process.env.PORT = 3099;
-require("./server.cjs");
+const ready = require("./server.cjs");
 const assert = require("node:assert");
 async function api(action, item, key = "test_password") {
   let r = await fetch("http://localhost:3099/api/admin", {
@@ -15,6 +17,7 @@ async function api(action, item, key = "test_password") {
   return r.ok ? (await r.json()).products : r.status;
 }
 (async () => {
+  await ready;
   assert.equal(await api("login", {}, "wrong"), 401);
   let p = (
     await api("save", {

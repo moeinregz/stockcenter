@@ -1,42 +1,45 @@
 const express = require("express"),
   fs = require("fs"),
   crypto = require("crypto");
-const app = express(),
-  file = process.env.DB_FILE || "store.json";
+if (require.main === module && fs.existsSync(".env")) process.loadEnvFile();
+const app = express();
+let store;
+if (process.env.NODE_ENV === "production" && !process.env.ADMIN_PASSWORD) {
+  console.error("Set ADMIN_PASSWORD");
+  process.exit(1);
+}
 const key =
   process.env.ADMIN_PASSWORD || crypto.randomBytes(18).toString("hex");
 if (!process.env.ADMIN_PASSWORD) console.log("Temporary admin password:", key);
-let data = fs.existsSync(file)
-  ? JSON.parse(fs.readFileSync(file))
-  : {
-      settings: {},
-      products: [0, 10, 2, 1, 8, 12, 4, 5].map((n, i) => ({
-        id: String(n),
-        image: "/" + n + ".webp",
-        category: i < 4 ? "side" : "wash",
-        brand: i === 1 || i === 5 ? "اسنوا" : "دوو",
-        name: [
-          "سینسان دو درب",
-          "آوان S1DI-M200",
-          "سینسان سه درب",
-          "سینسان بدون هوم‌بار",
-          "شیم پلاس",
-          "SNW-9050",
-          "پالی ۹ کیلویی",
-          "هانبوک",
-        ][i],
-        price: 0,
-        sample: true,
-      })),
-    };
+const seed = {
+  settings: {},
+  products: [0, 10, 2, 1, 8, 12, 4, 5].map((n, i) => ({
+    id: String(n),
+    image: "/" + n + ".webp",
+    category: i < 4 ? "side" : "wash",
+    brand: i === 1 || i === 5 ? "اسنوا" : "دوو",
+    name: [
+      "سینسان دو درب",
+      "آوان S1DI-M200",
+      "سینسان سه درب",
+      "سینسان بدون هوم‌بار",
+      "شیم پلاس",
+      "SNW-9050",
+      "پالی ۹ کیلویی",
+      "هانبوک",
+    ][i],
+    price: 0,
+    sample: true,
+  })),
+};
 app.use(express.json({ limit: "5mb" }), express.static("public"));
-app.get("/api/store", (req, res) => res.json(data));
-app.get("/api/catalog/:channel", (req, res) => {
+app.get("/api/store", async (req, res) => res.json(await store.read()));
+app.get("/api/catalog/:channel", async (req, res) => {
   if (!["torob", "basalam", "digikala"].includes(req.params.channel))
     return res.sendStatus(404);
   const base = process.env.BASE_URL || "http://localhost:3000";
   res.json(
-    data.products
+    (await store.read()).products
       .filter((p) => !p.sample)
       .map((p) => ({
         ...p,
@@ -47,7 +50,7 @@ app.get("/api/catalog/:channel", (req, res) => {
   );
 });
 const hash = (s) => crypto.createHash("sha256").update(s).digest();
-app.post("/api/admin", (req, res) => {
+app.post("/api/admin", async (req, res) => {
   if (
     !crypto.timingSafeEqual(
       hash(req.get("Authorization") || ""),
@@ -56,7 +59,13 @@ app.post("/api/admin", (req, res) => {
   )
     return res.sendStatus(401);
   const { action, item = {} } = req.body;
-  const next = structuredClone(data);
+  if (
+    !item ||
+    typeof item !== "object" ||
+    Array.isArray(item) ||
+    (item.id !== undefined && typeof item.id !== "string")
+  )
+    return res.sendStatus(400);
   if (action === "save") {
     if (
       !item.name?.trim() ||
@@ -70,19 +79,30 @@ app.post("/api/admin", (req, res) => {
     )
       return res.sendStatus(400);
     const p = { ...item, id: item.id || crypto.randomUUID() };
-    if (item.id)
-      next.products = next.products.map((x) => (x.id === p.id ? p : x));
-    else next.products.unshift(p);
-  } else if (action === "delete")
-    next.products = next.products.filter((x) => x.id !== item.id);
-  else if (action === "settings") next.settings = item;
-  else return res.json(data);
-  fs.writeFileSync(file + ".tmp", JSON.stringify(next));
-  fs.renameSync(file + ".tmp", file);
-  data = next;
-  res.json(data);
+    await store.save(item.id ? "update" : "create", p);
+  } else if (action === "settings" || (action === "delete" && item.id))
+    await store.save(action, item);
+  res.json(await store.read());
 });
+app.use((err, req, res, next) =>
+  res.sendStatus(err.status === 413 ? 413 : err.status === 400 ? 400 : 503),
+);
 app.get(["/admin", "/product/:id"], (req, res) =>
   res.sendFile(__dirname + "/public/index.html"),
 );
-app.listen(process.env.PORT || 3000, "0.0.0.0");
+module.exports = require("./storage.cjs")(seed).then((db) => {
+  store = db;
+  const server = app.listen(process.env.PORT || 3000, "0.0.0.0");
+  console.log(
+    process.env.MONGODB_URI ? "MongoDB connected" : "Local file storage",
+  );
+  process.once("SIGTERM", () => server.close(() => store.close?.()));
+  return server;
+});
+if (require.main === module)
+  module.exports.catch(() => {
+    console.error(
+      "Storage startup failed. Check MONGODB_URI, MONGODB_DB, credentials and network access.",
+    );
+    process.exit(1);
+  });
