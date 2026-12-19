@@ -3,10 +3,10 @@ const express = require("express"),
   crypto = require("crypto");
 if (require.main === module && fs.existsSync(".env")) process.loadEnvFile();
 const app = express();
-let store;
+let store, pending;
 if (process.env.NODE_ENV === "production" && !process.env.ADMIN_PASSWORD) {
   console.error("Set ADMIN_PASSWORD");
-  process.exit(1);
+  throw new Error("Missing ADMIN_PASSWORD");
 }
 const key =
   process.env.ADMIN_PASSWORD || crypto.randomBytes(18).toString("hex");
@@ -33,11 +33,21 @@ const seed = {
   })),
 };
 app.use(express.json({ limit: "5mb" }), express.static("public"));
+app.use("/api", async (req, res, next) => {
+  if (!store) {
+    pending ??= require("./storage.cjs")(seed).catch((err) => {
+      pending = undefined;
+      throw err;
+    });
+    store = await pending;
+  }
+  next();
+});
 app.get("/api/store", async (req, res) => res.json(await store.read()));
 app.get("/api/catalog/:channel", async (req, res) => {
   if (!["torob", "basalam", "digikala"].includes(req.params.channel))
     return res.sendStatus(404);
-  const base = process.env.BASE_URL || "http://localhost:3000";
+  const base = process.env.BASE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : "http://localhost:3000");
   res.json(
     (await store.read()).products
       .filter((p) => !p.sample)
@@ -90,19 +100,7 @@ app.use((err, req, res, next) =>
 app.get(["/admin", "/product/:id"], (req, res) =>
   res.sendFile(__dirname + "/public/index.html"),
 );
-module.exports = require("./storage.cjs")(seed).then((db) => {
-  store = db;
-  const server = app.listen(process.env.PORT || 3000, "0.0.0.0");
-  console.log(
-    process.env.MONGODB_URI ? "MongoDB connected" : "Local file storage",
-  );
-  process.once("SIGTERM", () => server.close(() => store.close?.()));
-  return server;
-});
-if (require.main === module)
-  module.exports.catch(() => {
-    console.error(
-      "Storage startup failed. Check MONGODB_URI, MONGODB_DB, credentials and network access.",
-    );
-    process.exit(1);
-  });
+module.exports = { app };
+if (require.main === module) {
+  app.listen(process.env.PORT || 3000, "0.0.0.0");
+}

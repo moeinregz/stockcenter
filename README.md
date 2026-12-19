@@ -1,4 +1,8 @@
 # Stockcenter
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fmoeinregz%2Fstockcenter&project-name=stockcenter&repository-name=stockcenter-vercel&env=ADMIN_PASSWORD&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22mongodbatlas%22%2C%22productSlug%22%3A%22atlas%22%2C%22protocol%22%3A%22storage%22%7D%5D)
+
+دکمهٔ بالا در Vercel یک کپی جدید از مخزن می‌سازد. MongoDB Atlas را در مرحلهٔ Storage تأیید و هزینهٔ پلن را بررسی کنید. پیشوند سفارشی اضافه نکنید تا متغیر MONGODB_URI در پروژه تنظیم شود. برای ADMIN_PASSWORD رمز قوی و اختصاصی بگذارید. برای اتصال مستقیم به مخزن اصلی از Import و سپس Storage استفاده کنید.
+
 Node.js 22+ 
 
 ```
@@ -14,7 +18,7 @@ npm start
 - MONGODB_DB پیش‌فرض stockcenter است و بر نام داخل URI اولویت دارد.
 - ADMIN_PASSWORD رمز قوی مدیریت و BASE_URL دامنه کامل بدون اسلش پایانی است.
 - NODE_ENV را در سرور production قرار دهید تا بدون MongoDB اجرا نشود.
-- پس از راه‌اندازی مجدد، پیام MongoDB connected و پاسخ /api/store را بررسی کنید. فروشگاه در http://localhost:3000 و مدیریت در /admin است. در انتشار از HTTPS و محدودیت درخواست مدیریت استفاده کنید.
+- پس از راه‌اندازی مجدد، پاسخ /api/store را بررسی کنید. فروشگاه در http://localhost:3000 و مدیریت در /admin است. در انتشار از HTTPS و محدودیت درخواست مدیریت استفاده کنید.
 
 در اولین اجرا محصولات نمونه و تنظیمات در دو مجموعه products و settings ایجاد می‌شوند. داده‌های قبلی store.json خودکار منتقل نمی‌شوند. در توسعه امکان استفاده از فایل .env با Node.js 22 وجود دارد. بدون URI در حالت توسعه ذخیره‌سازی در DB_FILE یا store.json انجام می‌شود. در صورت تنظیم URI نامعتبر برنامه متوقف می‌شود.
 

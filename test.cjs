@@ -3,10 +3,10 @@ process.env.NODE_ENV = "test";
 process.env.DB_FILE = "store.json.test" + Date.now();
 process.env.ADMIN_PASSWORD = "test_password";
 process.env.PORT = 3099;
-const ready = require("./server.cjs");
+require("./server.cjs").app.listen(3099, "127.0.0.1");
 const assert = require("node:assert");
 async function api(action, item, key = "test_password") {
-  let r = await fetch("http://localhost:3099/api/admin", {
+  let r = await fetch("http://127.0.0.1:3099/api/admin", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + key,
@@ -17,7 +17,7 @@ async function api(action, item, key = "test_password") {
   return r.ok ? (await r.json()).products : r.status;
 }
 (async () => {
-  await ready;
+
   assert.equal(await api("login", {}, "wrong"), 401);
   let p = (
     await api("save", {
@@ -32,7 +32,7 @@ async function api(action, item, key = "test_password") {
   assert.equal((await api("save", { ...p, price: 4 }))[0].price, 4);
   for (let c of ["torob", "basalam", "digikala"])
     assert.equal(
-      (await (await fetch("http://localhost:3099/api/catalog/" + c)).json())[0]
+      (await (await fetch("http://127.0.0.1:3099/api/catalog/" + c)).json())[0]
         .price_rial,
       40,
     );
